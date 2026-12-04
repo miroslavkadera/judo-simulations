@@ -2,8 +2,10 @@
 import { buildLayout, computeOrder, neighbors, tileCenter } from './layout';
 import { normalizeStrategy } from './levers';
 import { Rng } from './rng';
+import { DEFAULT_GLOBAL } from './defaults';
 import {
   ACT,
+  ACT_COUNT,
   GROUPS,
   type AgentInfo,
   type GroupKey,
@@ -114,6 +116,8 @@ interface Unit {
   isCoach: boolean;
   lastDecideT: number;
   decideCount: number;
+  hx: number;
+  hy: number;
 }
 
 class Heap {
@@ -166,7 +170,7 @@ export function simulate(input: RunInput, opts: { record?: boolean; debug?: bool
   const record = !!opts.record;
   const sc = input.scenario;
   const S = normalizeStrategy(input.strategy);
-  const G = sc.global;
+  const G = { ...DEFAULT_GLOBAL, ...sc.global };
   const rng = new Rng(input.seed);
   const warnings: string[] = [];
   const cv = G.timeCv;
@@ -361,7 +365,7 @@ export function simulate(input: RunInput, opts: { record?: boolean; debug?: bool
         id: agents.length, group: g, gp, label: `${g === 'coach' ? 'T' : g === 'older' ? 'S' : g === 'young' ? 'M' : 'R'}${i + 1}`,
         arrival: rng.normal(gp.arrivalMean, gp.arrivalSd), willing: rng.chance(willingP), capable,
         smallAlone: false, largeAlone: false, participates: false, role: 'universal',
-        x: sc.entrance.x, y: sc.entrance.y, lastT: Math.min(0, 0), waitAct: ACT.absent, segs: [], acts: new Array(15).fill(0),
+        x: sc.entrance.x, y: sc.entrance.y, lastT: Math.min(0, 0), waitAct: ACT.absent, segs: [], acts: new Array(ACT_COUNT).fill(0),
       };
       a.smallAlone = capable && rng.chance(gp.smallAloneShare);
       a.largeAlone = capable && rng.chance(gp.largeAloneShare);
@@ -424,7 +428,7 @@ export function simulate(input: RunInput, opts: { record?: boolean; debug?: bool
       walk: min((a) => a.gp.walkSpeed), speedSmall: min((a) => a.gp.carrySmallSpeed), speedLarge: min((a) => a.gp.carryLargeSpeed),
       take: min((a) => a.gp.takeTime), place: min((a) => a.gp.placeTime), alignT: min((a) => a.gp.alignTime),
       misalign: min((a) => a.gp.misalignProb), skipShirk: false, home: null, chain: null, chainFree: 0, job: null,
-      tempUniversal: false, isCoach: m.some((a) => a.group === 'coach'), lastDecideT: -Infinity, decideCount: 0,
+      tempUniversal: false, isCoach: m.some((a) => a.group === 'coach'), lastDecideT: -Infinity, decideCount: 0, hx: 1, hy: 0,
     };
     if (isPair) {
       const allCap = m.every((a) => a.capable);
@@ -591,6 +595,10 @@ export function simulate(input: RunInput, opts: { record?: boolean; debug?: bool
     u.busy = true;
     u.waiting = false;
     u.members.forEach((a, i) => seg(a, now, te, x + i * 0.25, y + i * 0.25, act, mat));
+    if (d > 0.05) {
+      u.hx = (x - u.x) / d;
+      u.hy = (y - u.y) / d;
+    }
     u.x = x;
     u.y = y;
     at(te, () => {
@@ -608,6 +616,132 @@ export function simulate(input: RunInput, opts: { record?: boolean; debug?: bool
       then();
     });
   };
+  // ---------- Křížení tras a otáčení ----------
+  /** Prostor obsazený nesoucím (pohyb po přímce) nebo otáčejícím se (stojí na místě). */
+  interface Obstacle { u: Unit; t0: number; t1: number; x0: number; y0: number; x1: number; y1: number; r: number; move: boolean }
+  let obstacles: Obstacle[] = [];
+  const blocks: [number, number, number][] = [];
+  let blockedSeconds = 0;
+  let turnSeconds = 0;
+  const lane = (type: TileType) => (type === 1 ? G.laneLarge : G.laneSmall) / 2;
+  const turnR = (type: TileType) => (type === 1 ? G.turnRadiusLarge : G.turnRadiusSmall);
+  const turnTime = (u: Unit, type: TileType, angle: number) =>
+    (type === 1 ? G.turnLarge : G.turnSmall) * (angle / Math.PI) * (u.members.length > 1 ? G.pairTurnFactor : 1);
+  /** Nejmenší vzdálenost dvou rovnoměrných pohybů v čase [a, b]. */
+  const closest = (o: Obstacle, p: Obstacle): { d: number; t: number } => {
+    const a = Math.max(o.t0, p.t0);
+    const b = Math.min(o.t1, p.t1);
+    if (a >= b) return { d: Infinity, t: a };
+    const pos = (q: Obstacle, t: number): [number, number] => {
+      const f = q.t1 > q.t0 ? (t - q.t0) / (q.t1 - q.t0) : 0;
+      return [q.x0 + (q.x1 - q.x0) * f, q.y0 + (q.y1 - q.y0) * f];
+    };
+    const [ax, ay] = pos(o, a);
+    const [bx, by] = pos(p, a);
+    const [ax2, ay2] = pos(o, b);
+    const [bx2, by2] = pos(p, b);
+    const dx = ax - bx;
+    const dy = ay - by;
+    const vx = (ax2 - bx2 - dx) / (b - a);
+    const vy = (ay2 - by2 - dy) / (b - a);
+    const vv = vx * vx + vy * vy;
+    let tt = vv > 1e-12 ? -(dx * vx + dy * vy) / vv : 0;
+    tt = Math.max(0, Math.min(b - a, tt));
+    return { d: Math.hypot(dx + vx * tt, dy + vy * tt), t: a + tt };
+  };
+  const sameDirection = (o: Obstacle, p: Obstacle) => {
+    if (!o.move || !p.move) return false;
+    const l1 = Math.hypot(o.x1 - o.x0, o.y1 - o.y0);
+    const l2 = Math.hypot(p.x1 - p.x0, p.y1 - p.y0);
+    if (l1 < 0.1 || l2 < 0.1) return false;
+    return ((o.x1 - o.x0) * (p.x1 - p.x0) + (o.y1 - o.y0) * (p.y1 - p.y0)) / (l1 * l2) > 0.87;
+  };
+  /** Vrátí místo střetu s cizím nesoucím/otáčejícím, nebo null. */
+  const conflict = (plan: Obstacle[]): [number, number] | null => {
+    for (const p of plan)
+      for (const o of obstacles) {
+        if (o.u === p.u || o.t1 <= p.t0 || o.t0 >= p.t1 || sameDirection(o, p)) continue;
+        const c = closest(o, p);
+        if (c.d < o.r + p.r) {
+          const f = o.t1 > o.t0 ? (c.t - o.t0) / (o.t1 - o.t0) : 0;
+          const ox = o.x0 + (o.x1 - o.x0) * f;
+          const oy = o.y0 + (o.y1 - o.y0) * f;
+          // u stohu se lidé střídají podle fronty (počet míst u stohu), tam se křížení nepočítá
+          const g = p.t1 > p.t0 ? (c.t - p.t0) / (p.t1 - p.t0) : 0;
+          const px = p.x0 + (p.x1 - p.x0) * g;
+          const py = p.y0 + (p.y1 - p.y0) * g;
+          const sx = plan[0].x0;
+          const sy = plan[0].y0;
+          if (dist(px, py, sx, sy) < 2 && dist(ox, oy, sx, sy) < 2.5) continue;
+          return [ox, oy];
+        }
+      }
+    return null;
+  };
+  /** Přesun se žíněnkou: otočení, čekání na volnou cestu a cesta. */
+  const carryMove = (u: Unit, x: number, y: number, type: TileType, matCode: number, then: () => void) => {
+    obstacles = obstacles.filter((o) => o.t1 > now);
+    const d = dist(u.x, u.y, x, y);
+    const dx = d > 0.05 ? (x - u.x) / d : u.hx;
+    const dy = d > 0.05 ? (y - u.y) / d : u.hy;
+    const angle = Math.acos(Math.max(-1, Math.min(1, u.hx * dx + u.hy * dy)));
+    const tTurn = angle > 0.2 ? turnTime(u, type, angle) : 0;
+    const cf = Math.max(crowdFactor(u.x, u.y, u), crowdFactor(x, y, u));
+    const tMove = d < 1e-6 ? 0 : (d / Math.max(0.05, carrySpeed(u, type))) * cf * rng.dur(1, cv * 0.4);
+    const mk = (ts: number): Obstacle[] => {
+      const out: Obstacle[] = [];
+      if (tTurn > 0) out.push({ u, t0: ts, t1: ts + tTurn, x0: u.x, y0: u.y, x1: u.x, y1: u.y, r: turnR(type), move: false });
+      out.push({ u, t0: ts + tTurn, t1: ts + tTurn + tMove, x0: u.x, y0: u.y, x1: x, y1: y, r: lane(type), move: true });
+      return out;
+    };
+    let ts = now;
+    let where: [number, number] | null = null;
+    for (;;) {
+      const c = conflict(mk(ts));
+      if (!c) break;
+      where = where ?? c;
+      if (ts - now >= G.maxBlockWait) break;
+      ts += 0.5;
+    }
+    const plan = mk(ts);
+    obstacles.push(...plan);
+    u.busy = true;
+    u.waiting = false;
+    if (ts > now) {
+      blockedSeconds += (ts - now) * u.members.length;
+      if (where) blocks.push([Math.round(where[0] * 10) / 10, Math.round(where[1] * 10) / 10, Math.round((ts - now) * 10) / 10]);
+      u.members.forEach((a, i) => seg(a, now, ts, u.x + i * 0.25, u.y + i * 0.25, ACT.blocked, matCode));
+    }
+    if (tTurn > 0) {
+      turnSeconds += tTurn * u.members.length;
+      u.members.forEach((a, i) => seg(a, ts, ts + tTurn, u.x + i * 0.25, u.y + i * 0.25, ACT.turn, matCode));
+    }
+    const te = ts + tTurn + tMove;
+    u.members.forEach((a, i) => seg(a, ts + tTurn, te, x + i * 0.25, y + i * 0.25, ACT.carry, matCode));
+    u.hx = dx;
+    u.hy = dy;
+    u.x = x;
+    u.y = y;
+    at(te, () => {
+      u.busy = false;
+      then();
+    });
+  };
+  /** Natočení velké žíněnky podle dílce před položením (zabírá prostor kolem). */
+  const alignTurn = (u: Unit, ti: number, type: TileType): number => {
+    if (type !== 1) return 0;
+    const t = tiles[ti];
+    const ax = t.w > t.h ? 1 : 0;
+    const ay = 1 - ax;
+    const angle = Math.acos(Math.min(1, Math.abs(u.hx * ax + u.hy * ay)));
+    if (angle < 0.2) return 0;
+    const dur = turnTime(u, type, angle);
+    obstacles.push({ u, t0: now, t1: now + dur, x0: u.x, y0: u.y, x1: u.x, y1: u.y, r: turnR(type), move: false });
+    u.hx = ax;
+    u.hy = ay;
+    return dur;
+  };
+
   const decideAt = (u: Unit, t: number) => {
     if (u.wakeAt >= 0 && u.wakeAt <= t) return;
     u.wakeAt = t;
@@ -734,6 +868,11 @@ export function simulate(input: RunInput, opts: { record?: boolean; debug?: bool
     const edge = S.pushToEdge === 'yes';
     const decision = G.decisionTime * (dispatchersPresent > 0 ? G.dispatcherFactor : 1);
     const dur = D(u.place * (edge ? G.edgeTimeFactor : 1)) + D(decision);
+    const rot = alignTurn(u, ti, type);
+    if (rot > 0) {
+      turnSeconds += rot * u.members.length;
+      return doFor(u, rot, ACT.turn, type, () => placeTile(u, ti, type, then));
+    }
     doFor(u, dur, ACT.place, type, () => {
       onPlaced(u, ti, u.members[u.members.length > 1 && u.members[0].group !== 'young' ? 0 : 0]);
       let p = u.misalign * (edge ? G.edgeMisalignFactor : 1) * (isolated ? G.isolatedMisalignFactor : 1);
@@ -954,7 +1093,7 @@ export function simulate(input: RunInput, opts: { record?: boolean; debug?: bool
       if (k >= slots.length) return decide(u);
       const ti = slots[k];
       const left = slots.length - k;
-      moveUnit(u, centers[ti][0], centers[ti][1], carrySpeed(u, type), ACT.carry, left > 1 ? type + 10 : type, () => {
+      carryMove(u, centers[ti][0], centers[ti][1], type, left > 1 ? type + 10 : type, () => {
         placeTile(u, ti, type, () => step(k + 1));
       });
     };
@@ -1335,7 +1474,7 @@ export function simulate(input: RunInput, opts: { record?: boolean; debug?: bool
             d.inbound--;
             return decide(u);
           }
-          moveUnit(u, d.x, d.y, carrySpeed(u, m), ACT.carry, m, () => {
+          carryMove(u, d.x, d.y, m, m, () => {
             doFor(u, D(G.dropTime), ACT.help, m, () => {
               d.inbound--;
               d.mats.push(m);
@@ -1681,14 +1820,14 @@ export function simulate(input: RunInput, opts: { record?: boolean; debug?: bool
   const groupActs = {} as Record<GroupKey, number[]>;
   const groupPeople = {} as Record<GroupKey, number>;
   for (const g of GROUPS) {
-    groupActs[g] = new Array(15).fill(0);
+    groupActs[g] = new Array(ACT_COUNT).fill(0);
     groupPeople[g] = 0;
   }
   for (const a of agents) {
     if (a.participates) groupPeople[a.group]++;
-    for (let k = 0; k < 15; k++) groupActs[a.group][k] += a.acts[k];
+    for (let k = 0; k < ACT_COUNT; k++) groupActs[a.group][k] += a.acts[k];
   }
-  const WORK = [ACT.walk, ACT.carry, ACT.queue, ACT.take, ACT.place, ACT.align, ACT.cart, ACT.help, ACT.chain, ACT.supervise];
+  const WORK = [ACT.walk, ACT.carry, ACT.blocked, ACT.turn, ACT.queue, ACT.take, ACT.place, ACT.align, ACT.cart, ACT.help, ACT.chain, ACT.supervise];
   const coachBuild = agents
     .filter((a) => a.group === 'coach' && a.participates)
     .reduce((acc, a) => acc + WORK.reduce((x, k) => x + a.acts[k], 0), 0);
@@ -1707,6 +1846,8 @@ export function simulate(input: RunInput, opts: { record?: boolean; debug?: bool
     groupPeople,
     sourceWait: sources.map((s) => s.waitTime),
     sourceMaxQueue: sources.map((s) => s.maxQueue),
+    blockedSeconds,
+    turnSeconds,
     warnings,
   };
   if (!record) return { summary };
@@ -1725,6 +1866,7 @@ export function simulate(input: RunInput, opts: { record?: boolean; debug?: bool
     sourceCounts: sourceCounts.map(([t, i, n]) => [Math.round(t * 100) / 100, i, n]),
     sourceMoves,
     meeting: meetDur > 0 && meetEnd > -Infinity ? { start: meetStart, end: meetEnd } : null,
+    blocks,
   };
   return { summary, record: rec };
 }

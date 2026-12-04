@@ -23,6 +23,7 @@ export function Player({ record, scenario, total, buildStart }: { record: RunRec
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(10);
   const [heat, setHeat] = useState(false);
+  const [showBlocks, setShowBlocks] = useState(false);
   const [hoverAgent, setHoverAgent] = useState<string | null>(null);
   useEffect(() => {
     setT(tStart);
@@ -143,6 +144,18 @@ export function Player({ record, scenario, total, buildStart }: { record: RunRec
           c.fillRect(X(x), Y(y), scale, scale);
         }
     }
+    // místa blokování (do aktuálního času jen ta, která už nastala, velikost podle čekání)
+    if (showBlocks && record.blocks) {
+      for (const [bx, by, w] of record.blocks) {
+        c.beginPath();
+        c.arc(X(bx), Y(by), Math.max(4, Math.sqrt(w) * scale * 0.22), 0, Math.PI * 2);
+        c.fillStyle = 'rgba(236, 70, 71, 0.35)';
+        c.fill();
+        c.strokeStyle = '#ec4647';
+        c.lineWidth = 1;
+        c.stroke();
+      }
+    }
     // tatami - obrys
     const T = scenario.tatami;
     c.setLineDash([5, 4]);
@@ -200,7 +213,7 @@ export function Player({ record, scenario, total, buildStart }: { record: RunRec
       const x = sg[2] + (sg[4] - sg[2]) * f;
       const y = sg[3] + (sg[5] - sg[3]) * f;
       const mat = sg[7];
-      if (mat >= 0 && (sg[6] === ACT.carry || sg[6] === ACT.chain || sg[6] === ACT.take)) {
+      if (mat >= 0 && (sg[6] === ACT.carry || sg[6] === ACT.chain || sg[6] === ACT.take || sg[6] === ACT.blocked || sg[6] === ACT.turn)) {
         const big = mat % 10 === 1;
         c.fillStyle = big ? 'rgba(42,111,151,.85)' : 'rgba(79,157,105,.85)';
         const w = (big ? 1.4 : 0.8) * scale;
@@ -212,6 +225,13 @@ export function Player({ record, scenario, total, buildStart }: { record: RunRec
       c.arc(X(x), Y(y), r, 0, Math.PI * 2);
       c.fillStyle = sg[6] === ACT.shirk ? '#ffffff' : sg[6] === ACT.meeting ? '#d8d8d8' : GROUP_COLORS[a.group];
       c.fill();
+      if (sg[6] === ACT.blocked) {
+        c.beginPath();
+        c.arc(X(x), Y(y), r + 3, 0, Math.PI * 2);
+        c.strokeStyle = '#ec4647';
+        c.lineWidth = 2;
+        c.stroke();
+      }
       c.lineWidth = sg[6] === ACT.shirk ? 2 : 1;
       c.strokeStyle = sg[6] === ACT.shirk ? GROUP_COLORS[a.group] : '#ffffff';
       c.stroke();
@@ -266,6 +286,7 @@ export function Player({ record, scenario, total, buildStart }: { record: RunRec
           </select>
         </label>
         <label className="muted"><input type="checkbox" checked={heat} onChange={(e) => setHeat(e.target.checked)} /> Mapa pohybu</label>
+        {record.blocks && <label className="muted"><input type="checkbox" checked={showBlocks} onChange={(e) => setShowBlocks(e.target.checked)} /> Místa blokování ({record.blocks.length})</label>}
       </div>
       <canvas ref={canvasRef} onMouseMove={onCanvasMove} onMouseLeave={() => setHoverAgent(null)} />
       <div className="controls muted" style={{ fontSize: 13 }}>
@@ -278,6 +299,7 @@ export function Player({ record, scenario, total, buildStart }: { record: RunRec
         {GROUPS.map((g) => <span key={g}><i style={{ background: GROUP_COLORS[g], borderRadius: 6 }} />{GROUP_LABELS[g]}</span>)}
         <span><i style={{ background: '#fff', border: '2px solid #888', borderRadius: 6 }} />vyhýbá se práci</span>
         <span><i style={{ background: '#d8d8d8', borderRadius: 6 }} />porada</span>
+        <span><i style={{ background: '#fff', border: '2px solid #ec4647', borderRadius: 6 }} />čeká na průchod</span>
         <span><i style={{ background: '#2a6f97' }} />položená 2×1</span>
         <span><i style={{ background: '#4f9d69' }} />položená 1×1</span>
         <span><i style={{ background: '#e57373' }} />potřebuje dorovnat</span>

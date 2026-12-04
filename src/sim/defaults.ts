@@ -56,10 +56,25 @@ export const DEFAULT_GLOBAL: GlobalParams = {
   shortMeetingFactor: 0.5,
   phaseSwitchShare: 0.5,
   maxTime: 3600,
+  laneLarge: 2.0,
+  laneSmall: 1.0,
+  turnLarge: 4,
+  turnSmall: 2,
+  pairTurnFactor: 1.5,
+  turnRadiusLarge: 1.1,
+  turnRadiusSmall: 0.7,
+  maxBlockWait: 30,
 };
 
 export function cloneJson<T>(x: T): T {
   return JSON.parse(JSON.stringify(x));
+}
+
+/** Doplní parametry, které ve starších uložených scénářích chybí. */
+export function normalizeScenario(s: Scenario): Scenario {
+  const out = cloneJson(s);
+  out.global = { ...DEFAULT_GLOBAL, ...out.global };
+  return out;
 }
 
 export function defaultScenario(): Scenario {
@@ -150,4 +165,12 @@ export const GLOBAL_PARAM_META: { key: keyof GlobalParams; label: string; unit: 
   { key: 'shortMeetingFactor', label: 'Zkrácená porada (násobek délky)', unit: '×', step: 0.1 },
   { key: 'phaseSwitchShare', label: 'Změna rolí po položení podílu', unit: '0–1', step: 0.05 },
   { key: 'maxTime', label: 'Maximální délka simulace', unit: 's', step: 60 },
+  { key: 'laneLarge', label: 'Šířka pruhu člověka s 2×1', unit: 'm', step: 0.1 },
+  { key: 'laneSmall', label: 'Šířka pruhu člověka s 1×1', unit: 'm', step: 0.1 },
+  { key: 'turnLarge', label: 'Otočení o 180° s 2×1', unit: 's', step: 0.5 },
+  { key: 'turnSmall', label: 'Otočení o 180° s 1×1', unit: 's', step: 0.5 },
+  { key: 'pairTurnFactor', label: 'Otáčení ve dvojici (násobek času)', unit: '×', step: 0.1 },
+  { key: 'turnRadiusLarge', label: 'Prostor na otočení s 2×1 (poloměr)', unit: 'm', step: 0.1 },
+  { key: 'turnRadiusSmall', label: 'Prostor na otočení s 1×1 (poloměr)', unit: 'm', step: 0.1 },
+  { key: 'maxBlockWait', label: 'Max. čekání na průchod, pak to protlačí', unit: 's', step: 5 },
 ];

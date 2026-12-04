@@ -77,6 +77,14 @@ export interface GlobalParams {
   shortMeetingFactor: number;
   phaseSwitchShare: number;
   maxTime: number;
+  laneLarge: number;
+  laneSmall: number;
+  turnLarge: number;
+  turnSmall: number;
+  pairTurnFactor: number;
+  turnRadiusLarge: number;
+  turnRadiusSmall: number;
+  maxBlockWait: number;
 }
 
 export type StackKind = 'cart' | 'pile';
@@ -137,7 +145,10 @@ export const ACT = {
   chain: 12,
   excluded: 13,
   supervise: 14,
+  blocked: 15,
+  turn: 16,
 } as const;
+export const ACT_COUNT = 17;
 export type ActCode = (typeof ACT)[keyof typeof ACT];
 export const ACT_LABELS: string[] = [
   'Ještě nepřišel',
@@ -155,10 +166,12 @@ export const ACT_LABELS: string[] = [
   'Štafeta',
   'Neúčastní se',
   'Dozor / dispečer',
+  'Čeká na průchod',
+  'Otáčí se se žíněnkou',
 ];
 export const ACT_COLORS: string[] = [
   '#e4e4e4', '#bdbdbd', '#8fb8e8', '#2f6fd6', '#e06666', '#f6b26b', '#6aa84f',
-  '#93c47d', '#a64d79', '#674ea7', '#7f6000', '#ffd966', '#45818e', '#f3f3f3', '#cc4125',
+  '#93c47d', '#a64d79', '#674ea7', '#7f6000', '#ffd966', '#45818e', '#f3f3f3', '#cc4125', '#ec4647', '#6a4ce2',
 ];
 
 export interface AgentInfo {
@@ -192,6 +205,8 @@ export interface RunRecord {
   /** pohyb zdrojů (vozíků): [t0, t1, idx, x0, y0, x1, y1] */
   sourceMoves: [number, number, number, number, number, number, number][];
   meeting: { start: number; end: number } | null;
+  /** místa, kde nesoucí čekali na průchod: [x, y, sekundy] */
+  blocks?: [number, number, number][];
 }
 
 export interface RunSummary {
@@ -210,6 +225,8 @@ export interface RunSummary {
   groupPeople: Record<GroupKey, number>;
   sourceWait: number[];
   sourceMaxQueue: number[];
+  blockedSeconds: number;
+  turnSeconds: number;
   warnings: string[];
 }
 

@@ -28,12 +28,15 @@ Po sloučení do `main` se aplikace může automaticky zveřejnit na GitHub Page
 
 - Simulace je řízená událostmi. Každý člověk (nebo dvojice, která nese žíněnku spolu) je samostatný agent, který chodí, čeká ve frontě, bere ze stohu, nese, pokládá a rovná.
 - Časy úkonů mají náhodný rozptyl řízený seedem: stejný seed dá vždy stejný běh.
+- Lidé se žíněnkou se nemohou křížit: kdo nese, zabírá pruh široký podle žíněnky (2×1 asi 2 m, 1×1 asi 1 m). Když se jeho cesta ve stejnou chvíli zkříží s jiným nesoucím nebo s někým, kdo se otáčí, počká, až bude volno (nejdéle nastavitelnou dobu, pak to „protlačí“). U stohu se křížení nepočítá, tam pořadí určuje fronta.
+- Otáčení se žíněnkou trvá podle úhlu a velikosti žíněnky (ve dvojici déle) a zabírá kruh kolem otáčejícího. Otáčí se při odchodu od stohu i při natáčení velké žíněnky na místo.
 - Ze stohu se bere jen svrchní žíněnka. Mladší děti nedosáhnou na vysoký stoh a potřebují podat. U stohu může najednou pracovat jen omezený počet lidí a v hustém davu se pohyb zpomaluje.
 - Výsledný čas je okamžik, kdy může začít trénink: tatami je položené i dorovnané a trenéři jsou po poradě. Čas 0 je plánovaný začátek stavby.
 
 ## Zjednodušení
 
-- Lidé chodí po přímce, překážky v hale se nemodelují.
+- Lidé chodí po přímce, překážky v hale se nemodelují. Nesoucí se navzájem neobcházejí, ale čekají. Lidé bez žíněnky nikoho neblokují (uhnou).
+- Ve štafetě se křížení ani otáčení nepočítá.
 - Vozík se nesmí přes tatami, ale cesta vozíku kolem tatami se počítá vzdušnou čarou.
 - Štafeta je zjednodušená: silní lidé stojí v řadě od stohu k cílovému místu a podávají si žíněnky, poslední ji položí.
 - Lidé v pevné roli (rovnač, podavač) po minutě bez práce pomáhají jinde, aby se stavba nezasekla. Kdo dlouho čeká na podání, tomu pomůže kdokoliv silný.
