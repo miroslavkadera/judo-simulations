@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { defaultScenario } from '../sim/defaults';
+import { defaultScenario, normalizeScenario } from '../sim/defaults';
 import { defaultStrategy, normalizeStrategy } from '../sim/levers';
 import { simulate } from '../sim/engine';
 import type { Scenario, Strategy } from '../sim/types';
@@ -24,7 +24,7 @@ type Tab = (typeof TABS)[number][0];
 export function App() {
   const cur = loadCurrent();
   const [tab, setTab] = useState<Tab>('scenario');
-  const [scenario, setScenario] = useState<Scenario>(cur?.scenario ?? defaultScenario());
+  const [scenario, setScenario] = useState<Scenario>(cur?.scenario ? normalizeScenario(cur.scenario) : defaultScenario());
   const [strategy, setStrategy] = useState<Strategy>(normalizeStrategy(cur?.strategy ?? defaultStrategy()));
   const [run, setRun] = useState<LoadedRun | null>(null);
   const [lib, setLibState] = useState<LibraryEntry[]>(loadLibrary());
@@ -71,7 +71,7 @@ export function App() {
             setRun(r);
             setTab('run');
           }} onLoadScenario={(s, st) => {
-            setScenario(s);
+            setScenario(normalizeScenario(s));
             if (st) setStrategy(normalizeStrategy(st));
             setTab('scenario');
           }} />

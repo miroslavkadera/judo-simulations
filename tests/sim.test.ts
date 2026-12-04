@@ -83,6 +83,42 @@ describe('simulace', () => {
   });
 });
 
+describe('křížení tras a otáčení', () => {
+  it('nesoucí se otáčí a čekání na průchod jde vypnout nulovou šířkou pruhu', () => {
+    const sc = defaultScenario();
+    const r = simulate({ scenario: sc, strategy: defaultStrategy(), seed: 2 }, { record: true });
+    expect(r.summary.turnSeconds).toBeGreaterThan(0);
+    const sc0 = defaultScenario();
+    sc0.global.laneLarge = 0;
+    sc0.global.laneSmall = 0;
+    sc0.global.turnRadiusLarge = 0;
+    sc0.global.turnRadiusSmall = 0;
+    const r0 = simulate({ scenario: sc0, strategy: defaultStrategy(), seed: 2 }, { record: true });
+    expect(r0.summary.blockedSeconds).toBe(0);
+    expect(r0.record!.blocks!.length).toBe(0);
+  });
+  it('širší pruhy znamenají víc čekání', () => {
+    let narrow = 0;
+    let wide = 0;
+    for (let seed = 1; seed <= 10; seed++) {
+      const a = defaultScenario();
+      a.global.laneLarge = 1;
+      const b = defaultScenario();
+      b.global.laneLarge = 3;
+      narrow += simulate({ scenario: a, strategy: defaultStrategy(), seed }).summary.blockedSeconds;
+      wide += simulate({ scenario: b, strategy: defaultStrategy(), seed }).summary.blockedSeconds;
+    }
+    expect(wide).toBeGreaterThan(narrow);
+  });
+  it('scénář uložený před přidáním parametrů se spustí s výchozími hodnotami', () => {
+    const sc = defaultScenario() as any;
+    delete sc.global.laneLarge;
+    delete sc.global.turnLarge;
+    const r = simulate({ scenario: sc, strategy: defaultStrategy(), seed: 1 });
+    expect(r.summary.completed).toBe(true);
+  });
+});
+
 describe('hledání strategií', () => {
   it('vrátí žebříček a respektuje zamčené páky', () => {
     const base = { ...defaultStrategy(), meeting: 'before' };

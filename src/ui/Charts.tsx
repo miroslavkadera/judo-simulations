@@ -2,7 +2,7 @@
 import React, { useState, type ReactNode } from 'react';
 import type { Stats } from '../sim/batch';
 
-export const SERIES = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17'];
+export const SERIES = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2'];
 const INK = '#1f2933';
 const MUTED = '#66727f';
 const GRID = '#e6e9ee';

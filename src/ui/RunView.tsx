@@ -13,6 +13,7 @@ const CATS: { name: string; acts: number[] }[] = [
   { name: 'Čekání a fronty', acts: [ACT.queue, ACT.idle] },
   { name: 'Vyhýbání se práci', acts: [ACT.shirk] },
   { name: 'Porada, dozor, dispečer', acts: [ACT.meeting, ACT.supervise] },
+  { name: 'Čekání na průchod, otáčení', acts: [ACT.blocked, ACT.turn] },
 ];
 
 export interface LoadedRun {
@@ -42,7 +43,7 @@ export function RunResults({ run }: { run: LoadedRun }) {
   }, [r, s]);
   const rows = GROUPS.filter((g) => s.groupPeople[g] > 0).map((g) => ({
     label: `${GROUP_LABELS[g]} (${s.groupPeople[g]})`,
-    values: CATS.map((c) => c.acts.reduce((a, k) => a + s.groupActs[g][k], 0)),
+    values: CATS.map((c) => c.acts.reduce((a, k) => a + (s.groupActs[g][k] ?? 0), 0)),
   }));
   return (
     <>
@@ -54,6 +55,8 @@ export function RunResults({ run }: { run: LoadedRun }) {
         <div className="card"><div className="v">{s.participants}</div><div className="l">Lidí staví</div></div>
         <div className="card"><div className="v">{fmtMin(s.coachBuildSeconds)}</div><div className="l">Práce trenérů na stavbě (součet)</div></div>
         <div className="card"><div className="v">{s.misaligned}</div><div className="l">Žíněnek bylo třeba dorovnat</div></div>
+        {s.blockedSeconds !== undefined && <div className="card"><div className="v">{fmtMin(s.blockedSeconds)}</div><div className="l">Čekání na průchod (součet, {r.blocks?.length ?? 0}× zablokováno)</div></div>}
+        {s.turnSeconds !== undefined && <div className="card"><div className="v">{fmtMin(s.turnSeconds)}</div><div className="l">Otáčení se žíněnkou (součet)</div></div>}
       </div>
       {s.warnings.filter((w) => !w.startsWith('DEBUG')).map((w, i) => <div key={i} className="warn">{w}</div>)}
       <div className="row" style={{ marginTop: 10 }}>

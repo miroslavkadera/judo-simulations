@@ -72,6 +72,8 @@ export function sweepParams(): SweepParam[] {
     { path: 'global.pileAccess', label: 'Kolik lidí najednou u hromady' },
     { path: 'global.crowdCoef', label: 'Zpomalení tlačenicí' },
     { path: 'global.cartCrew', label: 'Počet lidí na vozík' },
+    { path: 'global.turnLarge', label: 'Otočení o 180° s 2×1 (s)' },
+    { path: 'global.laneLarge', label: 'Šířka pruhu člověka s 2×1 (m)' },
   ];
   return out;
 }
